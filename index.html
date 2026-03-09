@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>另類控制播放器 V2.6 - 終極操作指南版</title>
+    <style>
+        :root {
+            --primary: #ff4757;
+            --secondary: #2ed573;
+            --bg: #121212;
+            --card: #1e1e1e;
+            --panel: #252525;
+            --text-dim: #777;
+        }
+
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background-color: var(--bg); color: #eee;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; margin: 0; overflow: hidden;
+        }
+
+        .player-card {
+            background: var(--card); padding: 40px; border-radius: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.9);
+            width: 500px; text-align: center; border: 1px solid #333;
+        }
+
+        .section {
+            margin-bottom: 20px; padding: 15px; border: 1px solid #333;
+            border-radius: 15px; background: var(--panel); position: relative;
+        }
+
+        h3 { font-size: 11px; color: var(--text-dim); letter-spacing: 2px; margin-top: 0; margin-bottom: 12px; text-transform: uppercase; }
+
+        /* 輔助標記文字 */
+        .guide-text { font-size: 10px; color: #555; position: absolute; }
+
+        /* 1. 播放控制 (動力推桿) */
+        .throttle-container { display: flex; flex-direction: column; align-items: center; }
+        input[type=range].vertical { appearance: slider-vertical; width: 14px; height: 110px; cursor: pointer; }
+
+        /* 2. 連續進度控制 (旋轉盤) */
+        #jog-wheel {
+            width: 130px; height: 130px; border-radius: 50%;
+            background: repeating-conic-gradient(#333 0% 5%, #1a1a1a 5% 10%);
+            border: 6px solid #444; cursor: grab; position: relative;
+            margin: 0 auto; transition: transform 0.1s linear;
+            box-shadow: inset 0 0 20px #000;
+        }
+        #jog-wheel::after {
+            content: "ROTATE"; font-size: 8px; color: rgba(255,255,255,0.2);
+            width: 14px; height: 14px; background: var(--primary);
+            border-radius: 50%; position: absolute; top: 15px; box-shadow: 0 0 10px var(--primary);
+        }
+
+        /* 3. 彈力快進桿 */
+        .spring-skip-container { margin-top: 20px; }
+        #spring-slider { width: 100%; cursor: pointer; accent-color: var(--primary); height: 8px; }
+        .skip-label { display: flex; justify-content: space-between; font-size: 9px; color: #666; margin-top: 5px; font-weight: bold;}
+
+        /* 4. 離散按鈕 */
+        .btn-group { display: flex; justify-content: space-between; gap: 8px; }
+        button {
+            flex: 1; background: #333; border: 1px solid #444; color: #888;
+            padding: 10px 2px; border-radius: 8px; cursor: pointer; font-size: 11px; transition: 0.3s;
+        }
+        button.active {
+            background: var(--primary); color: white; border-color: #ff6b81;
+            box-shadow: 0 0 15px rgba(255, 71, 87, 0.5); font-weight: bold;
+        }
+
+        #time-display { font-family: 'Courier New', monospace; font-size: 22px; color: var(--primary); margin-top: 8px; }
+        #track-info { font-size: 11px; color: var(--secondary); margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="player-card">
+    <h2 style="margin:0 0 5px 0; letter-spacing: 2px; font-weight: 300; color: #fff;">ALT CONTROLLER V2.6</h2>
+    <div id="track-info">請確保 music.mp3 與本檔案在同一資料夾</div>
+    
+    <audio id="audio" src="music.mp3" preload="auto"></audio>
+
+    <div style="display: flex; gap: 15px; align-items: stretch;">
+        <div class="section throttle-container" style="flex: 1;">
+            <h3>動力輸出</h3>
+            <span class="guide-text" style="top: 35px; right: 5px;">MAX</span>
+            <span class="guide-text" style="bottom: 45px; right: 5px;">IDLE</span>
+            <input type="range" min="0" max="100" value="0" class="vertical" id="play-throttle">
+            <div id="play-status" style="color: var(--primary); font-size: 11px; margin-top: 8px; font-weight: bold;">OFF</div>
+        </div>
+
+        <div class="section" style="flex: 2.5;">
+            <h3>連續進度調節</h3>
+            <div id="jog-wheel"></div>
+            <p style="font-size: 9px; color: #555; margin: 5px 0;">← 撥動圓盤進行秒級微調 →</p>
+            
+            <div class="spring-skip-container">
+                <input type="range" id="spring-slider" min="-100" max="100" value="0">
+                <div class="skip-label">
+                    <span>⏪ 拉住連續倒退</span>
+                    <span>拉住連續快進 ⏩</span>
+                </div>
+            </div>
+            <div id="time-display">00:00</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>音量固定檔位 (離散)</h3>
+        <div class="btn-group" id="vol-group">
+            <button onclick="setVolume(0, this)">靜音</button>
+            <button onclick="setVolume(0.2, this)">低音</button>
+            <button onclick="setVolume(0.6, this)" class="active">標準</button>
+            <button onclick="setVolume(1.0, this)">炸耳</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>章節標記點 (離散)</h3>
+        <div class="btn-group" id="chapter-group">
+            <button onclick="setTrack(0, this)">0%</button>
+            <button onclick="setTrack(0.25, this)">25%</button>
+            <button onclick="setTrack(0.5, this)">50%</button>
+            <button onclick="setTrack(0.75, this)">75%</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const audio = document.getElementById('audio');
+    const trackInfo = document.getElementById('track-info');
+    const playThrottle = document.getElementById('play-throttle');
+    const playStatus = document.getElementById('play-status');
+    const jogWheel = document.getElementById('jog-wheel');
+    const springSlider = document.getElementById('spring-slider');
+    const timeDisplay = document.getElementById('time-display');
+
+    audio.volume = 0.6;
+    audio.onerror = () => { trackInfo.innerText = "找不到檔案 music.mp3"; trackInfo.style.color = "var(--primary)"; };
+    audio.oncanplay = () => { trackInfo.innerText = "music.mp3 已就緒"; trackInfo.style.color = "var(--secondary)"; };
+
+    // 1. 播放/暫停 (連續控制)
+    playThrottle.oninput = (e) => {
+        if (e.target.value > 50) {
+            audio.play().catch(()=>{});
+            playStatus.innerText = "RUNNING";
+            playStatus.style.color = "var(--secondary)";
+        } else {
+            audio.pause();
+            playStatus.innerText = "STOPPED";
+            playStatus.style.color = "var(--primary)";
+        }
+    };
+
+    // 2. 旋轉盤 (連續微調)
+    let isDragging = false, lastAngle = null, rotation = 0;
+    function getAngle(x, y) {
+        const rect = jogWheel.getBoundingClientRect();
+        return Math.atan2(y - (rect.top + rect.height/2), x - (rect.left + rect.width/2)) * (180 / Math.PI);
+    }
+    jogWheel.onmousedown = (e) => { isDragging = true; lastAngle = getAngle(e.clientX, e.clientY); };
+    window.onmousemove = (e) => {
+        if (!isDragging || !audio.duration) return;
+        const curAngle = getAngle(e.clientX, e.clientY);
+        let delta = curAngle - lastAngle;
+        if (delta > 180) delta -= 360; if (delta < -180) delta += 360;
+        audio.currentTime += delta * (audio.duration / 600);
+        rotation += delta;
+        jogWheel.style.transform = `rotate(${rotation}deg)`;
+        lastAngle = curAngle;
+    };
+    window.onmouseup = () => { isDragging = false; };
+
+    // 3. 彈力桿 (連續快進)
+    let skipTimer = null;
+    springSlider.oninput = () => {
+        if (skipTimer) clearInterval(skipTimer);
+        const val = parseInt(springSlider.value);
+        if (val !== 0) {
+            skipTimer = setInterval(() => {
+                audio.currentTime += (val / 40); 
+            }, 50);
+        }
+    };
+    springSlider.onmouseup = springSlider.ontouchend = () => {
+        clearInterval(skipTimer);
+        springSlider.value = 0;
+    };
+
+    // 4. 音量與章節 (離散控制)
+    function setVolume(v, btn) { audio.volume = v; updateUI('vol-group', btn); }
+    function setTrack(p, btn) { if(audio.duration) { audio.currentTime = audio.duration * p; updateUI('chapter-group', btn); }}
+    
+    function updateUI(id, active) {
+        document.getElementById(id).querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        if(active) active.classList.add('active');
+    }
+
+    audio.ontimeupdate = () => {
+        const m = Math.floor(audio.currentTime / 60), s = Math.floor(audio.currentTime % 60);
+        timeDisplay.innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        
+        if (!isDragging && audio.duration) {
+            const p = audio.currentTime / audio.duration;
+            const btns = document.getElementById('chapter-group').querySelectorAll('button');
+            btns.forEach(b => b.classList.remove('active'));
+            if (p < 0.25) btns[0].classList.add('active');
+            else if (p < 0.5) btns[1].classList.add('active');
+            else if (p < 0.75) btns[2].classList.add('active');
+            else btns[3].classList.add('active');
+        }
+    };
+</script>
+
+</body>
+</html>
